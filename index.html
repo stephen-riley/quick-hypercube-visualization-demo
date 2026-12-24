@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>4D Tesseract — Hypercube Projection &amp; Cross-Eyed 3D</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-deep: #060911;
+      --bg-radial: #0f172a;
+      --panel-bg: rgba(13, 19, 33, 0.84);
+      --panel-border: rgba(148, 163, 184, 0.18);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #38bdf8;
+      --accent-strong: #7dd3fc;
+      --accent-dim: rgba(56, 189, 248, 0.25);
+      --track-bg: #243044;
+      --focus-ring: #7dd3fc;
+      --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'></polyline></svg>");
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-height: 100dvh;
+      background: radial-gradient(circle at 50% 42%, var(--bg-radial) 0%, var(--bg-deep) 72%);
+      overflow-x: hidden;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem 1.25rem;
+      padding: 0.85rem 1.5rem;
+      border-bottom: 1px solid var(--panel-border);
+      background: rgba(6, 9, 17, 0.65);
+      backdrop-filter: blur(10px);
+    }
+
+    .title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.4rem 0.9rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-primary);
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    button.btn {
+      appearance: none;
+      background: rgba(30, 41, 59, 0.7);
+      color: var(--text-primary);
+      border: 1px solid var(--panel-border);
+      border-radius: 0.45rem;
+      padding: 0.38rem 0.75rem;
+      min-block-size: 34px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 150ms ease, border-color 150ms ease;
+    }
+
+    button.btn:hover {
+      background: rgba(51, 65, 85, 0.85);
+      border-color: rgba(148, 163, 184, 0.4);
+    }
+
+    button.btn:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    main.stage-wrap {
+      position: relative;
+      display: grid;
+      place-items: center;
+      min-height: 320px;
+      overflow: hidden;
+    }
+
+    canvas#tesseract-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .stereo-banner {
+      position: absolute;
+      bottom: 0.75rem;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0.35rem 0.85rem;
+      border-radius: 999px;
+      background: rgba(13, 19, 33, 0.8);
+      border: 1px solid var(--panel-border);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 180ms ease;
+    }
+
+    .stereo-banner[data-visible="true"] {
+      opacity: 1;
+    }
+
+    section.controls {
+      padding: 0.9rem 1.5rem 1.15rem;
+      background: var(--panel-bg);
+      border-top: 1px solid var(--panel-border);
+      backdrop-filter: blur(12px);
+    }
+
+    .controls-grid {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 0.9rem 1.75rem;
+      align-items: start;
+    }
+
+    fieldset.control-group {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+
+    fieldset.control-group legend {
+      padding: 0;
+      margin-bottom: 0.5rem;
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 7.5rem 1fr 5.4rem;
+      align-items: center;
+      gap: 0.65rem;
+      min-block-size: 36px;
+    }
+
+    .slider-row label {
+      font-size: 0.84rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: baseline;
+      gap: 0.35rem;
+      white-space: nowrap;
+    }
+
+    .plane-tag {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    .readout {
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      color: var(--accent-strong);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* Native range slider styling (modern-web-guidance pattern) */
+    input[type="range"] {
+      --slider-track-size: 0.38rem;
+      --slider-thumb-size: 1rem;
+      --slider-track-radius: 999px;
+      --slider-thumb-radius: 50%;
+      --slider-track-color: var(--track-bg);
+      --slider-fill-color: var(--accent);
+      --slider-thumb-color: #e0f2fe;
+      --slider-direction: to right;
+
+      --attr-min: attr(min type(<number>), 0);
+      --attr-max: attr(max type(<number>), 100);
+      --control-value: attr(value type(<number>), 50);
+      --slider-progress: calc(
+        progress(var(--control-value), var(--attr-min), var(--attr-max)) * 100%
+      );
+
+      appearance: none;
+      inline-size: 100%;
+      block-size: 2.25rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    @supports not (opacity: progress(1, 0, 100)) {
+      input[type="range"] {
+        --slider-progress: calc(
+          (var(--control-value) - var(--attr-min)) /
+          (var(--attr-max) - var(--attr-min)) * 100%
+        );
+      }
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: linear-gradient(
+        var(--slider-direction),
+        var(--slider-fill-color) var(--slider-progress),
+        var(--slider-track-color) var(--slider-progress)
+      );
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      margin-block-start: calc((var(--slider-track-size) - var(--slider-thumb-size)) / 2);
+      border: 2px solid var(--accent);
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+
+    input[type="range"]::-moz-range-track {
+      block-size: var(--slider-track-size);
+      border: 0;
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-track-color);
+    }
+
+    input[type="range"]::-moz-range-progress {
+      block-size: var(--slider-track-size);
+      border-radius: var(--slider-track-radius);
+      background: var(--slider-fill-color);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      inline-size: var(--slider-thumb-size);
+      block-size: var(--slider-thumb-size);
+      border: 2px solid var(--accent);
+      border-radius: var(--slider-thumb-radius);
+      background: var(--slider-thumb-color);
+    }
+
+    input[type="range"]:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
+
+    /* Accessible custom checkbox with 44px hit target */
+    .checkbox-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.65rem;
+      min-block-size: 44px;
+      cursor: pointer;
+      font-size: 0.88rem;
+      color: var(--text-primary);
+      user-select: none;
+    }
+
+    .checkbox-custom {
+      --checkbox-size: 1.2rem;
+      --checkbox-icon-size: 0.8rem;
+
+      appearance: none;
+      display: inline-grid;
+      place-content: center;
+      inline-size: var(--checkbox-size);
+      aspect-ratio: 1;
+      margin: 0;
+      border: 2px solid var(--text-secondary);
+      border-radius: 0.28rem;
+      background-color: rgba(15, 23, 42, 0.8);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .checkbox-custom::before {
+      content: "";
+      inline-size: var(--checkbox-icon-size);
+      aspect-ratio: 1;
+      background-color: #060911;
+      mask: var(--checkbox-icon) no-repeat center / contain;
+      -webkit-mask: var(--checkbox-icon) no-repeat center / contain;
+      scale: 0;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .checkbox-custom::before {
+        transition: scale 140ms ease;
+      }
+    }
+
+    .checkbox-custom:checked {
+      --checkbox-icon: var(--icon-check);
+      background-color: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .checkbox-custom:checked::before {
+      scale: 1;
+    }
+
+    .checkbox-custom:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .stereo-note {
+      margin: 0.1rem 0 0.5rem;
+      font-size: 0.77rem;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    @media (max-width: 640px) {
+      header,
+      section.controls {
+        padding-inline: 1rem;
+      }
+
+      .slider-row {
+        grid-template-columns: 6.5rem 1fr 5.1rem;
+      }
+
+      .stereo-banner {
+        font-size: 0.7rem;
+        max-width: 92vw;
+        white-space: normal;
+        text-align: center;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>4D Tesseract</h1>
+      <p class="subtitle">Rotating through 4D coordinate planes &rarr; 3D perspective &rarr; 2D screen</p>
+    </div>
+    <div class="header-actions">
+      <button type="button" class="btn" id="pause-btn" aria-pressed="false">Pause</button>
+      <button type="button" class="btn" id="reset-btn">Reset</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="tesseract-canvas" aria-label="Interactive 4D tesseract projection"></canvas>
+    <div class="stereo-banner" id="stereo-banner" data-visible="true">
+      Cross your eyes gently until the two dots above align into three, then focus on the center 3D tesseract.
+    </div>
+  </main>
+
+  <section class="controls" aria-label="Tesseract controls">
+    <div class="controls-grid">
+      <fieldset class="control-group">
+        <legend>4D Rotation Speed (X, Y, Z, W)</legend>
+        <div class="slider-row">
+          <label for="speed-x">X <span class="plane-tag">(YZ)</span></label>
+          <input type="range" id="speed-x" min="-1.5" max="1.5" step="0.01" value="0.22">
+          <span class="readout" id="speed-x-val">0.22 rad/s</span>
+        </div>
+        <div class="slider-row">
+          <label for="speed-y">Y <span class="plane-tag">(XZ)</span></label>
+          <input type="range" id="speed-y" min="-1.5" max="1.5" step="0.01" value="0.30">
+          <span class="readout" id="speed-y-val">0.30 rad/s</span>
+        </div>
+        <div class="slider-row">
+          <label for="speed-z">Z <span class="plane-tag">(XY)</span></label>
+          <input type="range" id="speed-z" min="-1.5" max="1.5" step="0.01" value="0.14">
+          <span class="readout" id="speed-z-val">0.14 rad/s</span>
+        </div>
+        <div class="slider-row">
+          <label for="speed-w">W <span class="plane-tag">(XW/ZW)</span></label>
+          <input type="range" id="speed-w" min="-1.5" max="1.5" step="0.01" value="0.36">
+          <span class="readout" id="speed-w-val">0.36 rad/s</span>
+        </div>
+      </fieldset>
+
+      <fieldset class="control-group">
+        <legend>Cross-Eyed 3D &amp; Zoom</legend>
+        <label class="checkbox-row" for="stereo-toggle">
+          <input type="checkbox" class="checkbox-custom" id="stereo-toggle" checked>
+          <span>Enable cross-eyed 3D dual view</span>
+        </label>
+        <p class="stereo-note">
+          Left panel shows the right-eye angle; right panel shows the left-eye angle for cross-view fusion.
+        </p>
+        <div class="slider-row">
+          <label for="stereo-angle">3D Angle</label>
+          <input type="range" id="stereo-angle" min="0" max="20" step="0.5" value="6">
+          <span class="readout" id="stereo-angle-val">6.0&deg;</span>
+        </div>
+        <div class="slider-row">
+          <label for="zoom">Zoom</label>
+          <input type="range" id="zoom" min="0.35" max="2.4" step="0.05" value="0.7">
+          <span class="readout" id="zoom-val">0.70&times;</span>
+        </div>
+      </fieldset>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      // 16 vertices of a 4D hypercube at (+/-1, +/-1, +/-1, +/-1)
+      const BASE_VERTICES = [];
+      for (let i = 0; i < 16; i++) {
+        BASE_VERTICES.push([
+          (i & 1) ? 1 : -1,
+          (i & 2) ? 1 : -1,
+          (i & 4) ? 1 : -1,
+          (i & 8) ? 1 : -1
+        ]);
+      }
+
+      // 32 edges connecting vertices differing in exactly 1 bit (1 coordinate axis)
+      const EDGES = [];
+      for (let i = 0; i < 16; i++) {
+        for (let bit = 0; bit < 4; bit++) {
+          const j = i ^ (1 << bit);
+          if (i < j) {
+            EDGES.push([i, j, bit]);
+          }
+        }
+      }
+
+      const DEFAULTS = {
+        speedX: 0.22,
+        speedY: 0.30,
+        speedZ: 0.14,
+        speedW: 0.36,
+        stereoEnabled: true,
+        stereoAngle: 6.0,
+        zoom: 0.7
+      };
+
+      const state = {
+        ...DEFAULTS,
+        paused: false,
+        // Current 4D vertex positions (mutated incrementally by orthogonal plane rotations
+        // so the tesseract tumbles smoothly without gimbal lock, periodically re-orthonormalized)
+        vertices: BASE_VERTICES.map((v) => [...v])
+      };
+
+      // DOM refs
+      const canvas = document.getElementById('tesseract-canvas');
+      const ctx = canvas.getContext('2d');
+      const stereoBanner = document.getElementById('stereo-banner');
+      const pauseBtn = document.getElementById('pause-btn');
+      const resetBtn = document.getElementById('reset-btn');
+
+      const speedXInput = document.getElementById('speed-x');
+      const speedYInput = document.getElementById('speed-y');
+      const speedZInput = document.getElementById('speed-z');
+      const speedWInput = document.getElementById('speed-w');
+      const stereoToggle = document.getElementById('stereo-toggle');
+      const stereoAngleInput = document.getElementById('stereo-angle');
+      const zoomInput = document.getElementById('zoom');
+
+      const speedXVal = document.getElementById('speed-x-val');
+      const speedYVal = document.getElementById('speed-y-val');
+      const speedZVal = document.getElementById('speed-z-val');
+      const speedWVal = document.getElementById('speed-w-val');
+      const stereoAngleVal = document.getElementById('stereo-angle-val');
+      const zoomVal = document.getElementById('zoom-val');
+
+      function syncRangeProgress(input) {
+        input.style.setProperty('--attr-min', input.min || '0');
+        input.style.setProperty('--attr-max', input.max || '100');
+        input.style.setProperty('--control-value', input.value);
+      }
+
+      function bindRange(input, output, formatter, onChange) {
+        const update = () => {
+          const val = parseFloat(input.value);
+          const text = formatter(val);
+          output.textContent = text;
+          input.setAttribute('aria-valuetext', text);
+          syncRangeProgress(input);
+          onChange(val);
+        };
+        update();
+        input.addEventListener('input', update);
+        return update;
+      }
+
+      const formatSpeed = (v) => `${v >= 0 ? '' : '-'}${Math.abs(v).toFixed(2)} rad/s`;
+      const formatAngle = (v) => `${v.toFixed(1)}\u00B0`;
+      const formatZoom = (v) => `${v.toFixed(2)}\u00D7`;
+
+      const syncX = bindRange(speedXInput, speedXVal, formatSpeed, (v) => { state.speedX = v; });
+      const syncY = bindRange(speedYInput, speedYVal, formatSpeed, (v) => { state.speedY = v; });
+      const syncZ = bindRange(speedZInput, speedZVal, formatSpeed, (v) => { state.speedZ = v; });
+      const syncW = bindRange(speedWInput, speedWVal, formatSpeed, (v) => { state.speedW = v; });
+      const syncAngle = bindRange(stereoAngleInput, stereoAngleVal, formatAngle, (v) => { state.stereoAngle = v; });
+      const syncZoom = bindRange(zoomInput, zoomVal, formatZoom, (v) => { state.zoom = v; });
+
+      stereoToggle.addEventListener('change', () => {
+        state.stereoEnabled = stereoToggle.checked;
+        stereoBanner.dataset.visible = state.stereoEnabled ? 'true' : 'false';
+      });
+
+      pauseBtn.addEventListener('click', () => {
+        state.paused = !state.paused;
+        pauseBtn.textContent = state.paused ? 'Resume' : 'Pause';
+        pauseBtn.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
+      });
+
+      resetBtn.addEventListener('click', () => {
+        speedXInput.value = String(DEFAULTS.speedX);
+        speedYInput.value = String(DEFAULTS.speedY);
+        speedZInput.value = String(DEFAULTS.speedZ);
+        speedWInput.value = String(DEFAULTS.speedW);
+        stereoAngleInput.value = String(DEFAULTS.stereoAngle);
+        zoomInput.value = String(DEFAULTS.zoom);
+        stereoToggle.checked = DEFAULTS.stereoEnabled;
+        state.stereoEnabled = DEFAULTS.stereoEnabled;
+        stereoBanner.dataset.visible = DEFAULTS.stereoEnabled ? 'true' : 'false';
+
+        syncX();
+        syncY();
+        syncZ();
+        syncW();
+        syncAngle();
+        syncZoom();
+
+        state.paused = false;
+        pauseBtn.textContent = 'Pause';
+        pauseBtn.setAttribute('aria-pressed', 'false');
+        state.vertices = BASE_VERTICES.map((v) => [...v]);
+      });
+
+      // Rotate a 4D vector in plane (a, b) by angle theta
+      function rotatePlane(v, a, b, cosT, sinT) {
+        const va = v[a];
+        const vb = v[b];
+        v[a] = va * cosT - vb * sinT;
+        v[b] = va * sinT + vb * cosT;
+      }
+
+      // Periodically keep each vertex at exact 4D radius 2.0 (prevents floating-point drift)
+      let frameCounter = 0;
+      function renormalizeVertices() {
+        for (let i = 0; i < state.vertices.length; i++) {
+          const v = state.vertices[i];
+          const len = Math.hypot(v[0], v[1], v[2], v[3]);
+          if (len > 0) {
+            const scale = 2.0 / len;
+            v[0] *= scale;
+            v[1] *= scale;
+            v[2] *= scale;
+            v[3] *= scale;
+          }
+        }
+      }
+
+      function stepRotation(dt) {
+        const ax = state.speedX * dt; // X -> YZ plane
+        const ay = state.speedY * dt; // Y -> XZ plane
+        const az = state.speedZ * dt; // Z -> XY plane
+        const aw = state.speedW * dt; // W -> XW + ZW + subtle YW planes
+
+        const cx = Math.cos(ax), sx = Math.sin(ax);
+        const cy = Math.cos(ay), sy = Math.sin(ay);
+        const cz = Math.cos(az), sz = Math.sin(az);
+        const cxw = Math.cos(aw), sxw = Math.sin(aw);
+        const czw = Math.cos(aw * 0.65), szw = Math.sin(aw * 0.65);
+        const cyw = Math.cos(aw * 0.35), syw = Math.sin(aw * 0.35);
+
+        for (let i = 0; i < state.vertices.length; i++) {
+          const v = state.vertices[i];
+          if (ax !== 0) rotatePlane(v, 1, 2, cx, sx);
+          if (ay !== 0) rotatePlane(v, 0, 2, cy, sy);
+          if (az !== 0) rotatePlane(v, 0, 1, cz, sz);
+          if (aw !== 0) {
+            rotatePlane(v, 0, 3, cxw, sxw);
+            rotatePlane(v, 2, 3, czw, szw);
+            rotatePlane(v, 1, 3, cyw, syw);
+          }
+        }
+
+        frameCounter++;
+        if (frameCounter % 180 === 0) {
+          renormalizeVertices();
+        }
+      }
+
+      // Color interpolation helper from W depth (-1..+1): violet-indigo (far W) -> cyan-sky (near W)
+      function edgeColor(wNorm, zNorm, alpha) {
+        const t = Math.max(0, Math.min(1, 0.5 + 0.5 * wNorm));
+        const r = Math.round(168 * (1 - t) + 56 * t);
+        const g = Math.round(115 * (1 - t) + 215 * t);
+        const b = Math.round(250 * (1 - t) + 252 * t);
+        const lumBoost = Math.max(0.28, Math.min(1, 0.65 + 0.35 * zNorm));
+        return `rgba(${r}, ${g}, ${b}, ${(alpha * lumBoost).toFixed(3)})`;
+      }
+
+      // Precompute 3D projection + invariant lighting properties before stereo eye yaw
+      function project4Dto3D() {
+        const d4 = 3.2;
+        const pts3D = new Array(16);
+        for (let i = 0; i < 16; i++) {
+          const [x, y, z, w] = state.vertices[i];
+          const s4 = 2.0 / (d4 - w);
+          pts3D[i] = {
+            x: x * s4,
+            y: y * s4,
+            z: z * s4,
+            w: w
+          };
+        }
+        return pts3D;
+      }
+
+      // Render one viewport centered at (cx, cy) with eyeYawRad around Y axis
+      function renderTesseractView(pts3D, cx, cy, baseScale, eyeYawRad) {
+        const d3 = 5.2;
+        const cosYaw = Math.cos(eyeYawRad);
+        const sinYaw = Math.sin(eyeYawRad);
+
+        const projected = new Array(16);
+        for (let i = 0; i < 16; i++) {
+          const p = pts3D[i];
+          // Rotate around vertical Y axis for stereo camera angle
+          const rx = p.x * cosYaw + p.z * sinYaw;
+          const ry = p.y;
+          const rz = -p.x * sinYaw + p.z * cosYaw;
+
+          const s3 = d3 / (d3 - rz);
+          projected[i] = {
+            sx: cx + rx * s3 * baseScale,
+            sy: cy - ry * s3 * baseScale,
+            z: rz,
+            baseZ: p.z,
+            w: p.w,
+            s3: s3
+          };
+        }
+
+        // Depth-sort edges back-to-front so nearer edges draw crisply over farther ones
+        const sortedEdges = EDGES.map(([a, b, axis]) => {
+          const pa = projected[a];
+          const pb = projected[b];
+          return {
+            a: pa,
+            b: pb,
+            axis,
+            avgZ: (pa.z + pb.z) * 0.5,
+            avgBaseZ: (pa.baseZ + pb.baseZ) * 0.5,
+            avgW: (pa.w + pb.w) * 0.5
+          };
+        }).sort((e1, e2) => e1.avgZ - e2.avgZ);
+
+        ctx.lineCap = 'round';
+        for (let i = 0; i < sortedEdges.length; i++) {
+          const e = sortedEdges[i];
+          const zNorm = e.avgBaseZ / 1.5;
+          const wNorm = e.avgW / 1.5;
+          const width = Math.max(1.0, (1.45 + 0.55 * zNorm) * Math.sqrt(state.zoom));
+          ctx.strokeStyle = edgeColor(wNorm, zNorm, 0.92);
+          ctx.lineWidth = width;
+          ctx.beginPath();
+          ctx.moveTo(e.a.sx, e.a.sy);
+          ctx.lineTo(e.b.sx, e.b.sy);
+          ctx.stroke();
+        }
+
+        // Depth-sort vertices and draw subtle glowing nodes
+        const sortedVerts = [...projected].sort((v1, v2) => v1.z - v2.z);
+        for (let i = 0; i < sortedVerts.length; i++) {
+          const v = sortedVerts[i];
+          const zNorm = v.baseZ / 1.5;
+          const wNorm = v.w / 1.5;
+          const radius = Math.max(1.6, (2.3 + 0.9 * zNorm) * Math.sqrt(state.zoom));
+          ctx.fillStyle = edgeColor(wNorm, zNorm, 1.0);
+          ctx.beginPath();
+          ctx.arc(v.sx, v.sy, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawAlignmentDot(x, y) {
+        ctx.fillStyle = 'rgba(125, 211, 252, 0.78)';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.3)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, 8.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Canvas sizing with devicePixelRatio
+      let cssWidth = 800;
+      let cssHeight = 500;
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        cssWidth = Math.max(1, rect.width);
+        cssHeight = Math.max(1, rect.height);
+        canvas.width = Math.round(cssWidth * dpr);
+        canvas.height = Math.round(cssHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      const resizeObserver = new ResizeObserver(resizeCanvas);
+      resizeObserver.observe(canvas.parentElement);
+      resizeCanvas();
+
+      // Animation loop (paused automatically when tab is hidden)
+      let lastTime = performance.now();
+      let rafId = null;
+
+      function renderFrame(now) {
+        const dt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+
+        if (!state.paused) {
+          stepRotation(dt);
+        }
+
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+        const pts3D = project4Dto3D();
+
+        if (!state.stereoEnabled) {
+          const minDim = Math.min(cssWidth, cssHeight);
+          const baseScale = minDim * 0.21 * state.zoom;
+          renderTesseractView(pts3D, cssWidth * 0.5, cssHeight * 0.5, baseScale, 0);
+        } else {
+          // Cross-eyed 3D:
+          // Left panel = Right eye (-halfAngle rad around Y)
+          // Right panel = Left eye (+halfAngle rad around Y)
+          const halfRad = (state.stereoAngle * Math.PI / 180) * 0.5;
+          const panelWidth = cssWidth * 0.5;
+          const minPanelDim = Math.min(panelWidth, cssHeight);
+          const baseScale = minPanelDim * 0.21 * state.zoom;
+
+          // Scale stereo separation with zoom so smaller cubes stay close together near center
+          const maxHalfOffset = Math.min(panelWidth * 0.5, cssHeight * 0.475);
+          const halfOffset = Math.min(maxHalfOffset, baseScale * 1.95);
+          const leftCx = cssWidth * 0.5 - halfOffset;
+          const rightCx = cssWidth * 0.5 + halfOffset;
+          const cy = cssHeight * 0.52;
+
+          const dotY = Math.max(22, cy - Math.min(cssHeight * 0.36, baseScale * 1.85));
+          const lineTop = Math.max(18, dotY - 12);
+          const lineBottom = Math.min(cssHeight - 44, cy + Math.min(cssHeight * 0.36, baseScale * 1.85));
+
+          // Subtle center divider & alignment dots for easy cross-eyed fusion
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(cssWidth * 0.5, lineTop);
+          ctx.lineTo(cssWidth * 0.5, lineBottom);
+          ctx.stroke();
+
+          drawAlignmentDot(leftCx, dotY);
+          drawAlignmentDot(rightCx, dotY);
+
+          renderTesseractView(pts3D, leftCx, cy, baseScale, -halfRad);
+          renderTesseractView(pts3D, rightCx, cy, baseScale, +halfRad);
+        }
+
+        rafId = requestAnimationFrame(renderFrame);
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (rafId !== null) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+        } else {
+          lastTime = performance.now();
+          if (rafId === null) {
+            rafId = requestAnimationFrame(renderFrame);
+          }
+        }
+      });
+
+      rafId = requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>
