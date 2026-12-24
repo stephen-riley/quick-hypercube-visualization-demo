@@ -3,6 +3,9 @@
 A single-page interactive visualization of a 4D hypercube (tesseract) rotating through 4D coordinate planes, projected into 3D and rendered on an HTML5 `<canvas>` with built-in cross-eyed stereoscopic 3D viewing.
 
 > Built by **Antigravity** using **Gemini Hydrogen High**.
+>
+> - **Repository:** [github.com/stephen-riley/quick-hypercube-visualization-demo](https://github.com/stephen-riley/quick-hypercube-visualization-demo)
+> - **Live Demo (GitHub Pages):** [stephen-riley.github.io/quick-hypercube-visualization-demo](https://stephen-riley.github.io/quick-hypercube-visualization-demo/)
 
 ---
 
